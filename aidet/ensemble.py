@@ -77,6 +77,11 @@ class Detector:
         self.lock = threading.Lock()
         self.m = None
         self.cache = {}
+        # Import torch/transformers now, not inside _load: an exception raised while they are first imported
+        # (e.g. the NumPy 1.x/2.x warning) keeps its traceback, which pins the _load frame and with it the
+        # models, so unload() could not free the GPU memory.
+        import torch  # noqa: F401
+        from . import classifier  # noqa: F401
 
     # ------------------------------------------------------------------ models
     def _load(self):
@@ -90,6 +95,7 @@ class Detector:
                 clf, tok = load_classifier(model_dir(mem["model"]))
                 m["members"].append((clf.to(dev).eval(), tok, mem))
             self.m = m
+            del m, clf, tok, mem  # do not leave the models referenced from this frame
             return
         sig = MODEL["signals"]
         m["ft"], m["tok"] = load_classifier(model_dir(MODEL["ft_model"]))
